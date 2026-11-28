@@ -4,6 +4,12 @@ A lightweight Windows folder-size explorer built with C# and WPF. No browser eng
 
 The interface uses Microsoft's built-in WPF Fluent theme, supports Windows light/dark mode and accent colour, and keeps native keyboard navigation and virtualised file lists. A left navigation menu switches between **Space usage**, **Duplicates**, **Large Files**, **Empty Folders**, **Rename**, and **Issues**, with **Settings** pinned at the bottom. Select **Launch Disk Clean-up** immediately above Settings to open the Windows Disk Clean-up app without changing your current view. Launch failures display an error. Items have icons, rounded selection backgrounds, and an accent indicator. At narrow window widths it becomes an icon rail with tooltips; use arrow keys to navigate. Switching views preserves their state.
 
+## Support Me
+
+If you find FolderSize useful, you can [support me on Ko-fi](https://ko-fi.com/chrismakesthings). Your support helps me dedicate more time to developing FolderSize, fixing bugs, and adding new features. Every coffee is appreciated!
+
+<a href="https://ko-fi.com/chrismakesthings"><img src="https://storage.ko-fi.com/cdn/brandasset/v2/support_me_on_kofi_beige.png" alt="Support me on Ko-fi" width="200"></a>
+
 ## Screenshots
 
 These illustrative screenshots use the real interface with fictional, in-memory files, sizes, duplicate groups, and rename previews. No real files were scanned, opened, or modified to create them.
