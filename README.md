@@ -131,6 +131,8 @@ Sizes use binary units (KiB, MiB, GiB) and count logical file lengths, **not all
 
 Hidden/system entries are included when accessible. Junctions and symbolic links are skipped. The **Issues** tab lists skipped, inaccessible, missing, or changing files. A folder with omitted entries is labelled partial; a scan can complete with issues.
 
+Scans read up to eight folders at once. If you run FolderSize as administrator, a recursive scan that takes longer than half a second switches to reading the NTFS file index (the master file table) directly. This is read-only and is usually faster on large drives. It also includes files in protected folders that a normal scan cannot open, so totals can be slightly higher. If the index is unavailable, for example on network or non-NTFS drives, the normal scan is used. Contents are always rechecked with a normal scan before a folder is removed.
+
 The space map has three tabs. **Folders** (the default) shows the current folder's immediate files and aggregate subfolder sizes, with existing selection and folder navigation. **By extension** groups files by extension, ignoring case. **By kind** groups common extensions into Images, Videos, Audio, Documents, Archives, Apps & libraries, and Code & data; unrecognised extensions are Other, and extensionless files have their own group. Classification is extension-based, not content inspection. Both grouped views include all scanned descendants of the currently viewed folder, without counting folder totals twice; with recursion off only immediate files are included. Hover for sizes. Group tiles do not navigate or filter the file list. All three maps colour tiles by size within the displayed map: green for the smallest, through yellow, to red for the largest. Combined **Other** tiles use their aggregate size; equal-sized tiles share a colour, and maps where every tile has the same size use green. Empty files have no area.
 
 The file list and Large Files results show Windows' default folder and associated file-type icons. Icons load in the background only for displayed rows, with a bounded cache; no thumbnails or per-file custom icons are loaded. Restart the app after changing Windows file associations to refresh cached icons.
@@ -251,6 +253,8 @@ Controlled core-only benchmarks on the same local fixtures, using a warm-up and 
 | Find 40 duplicate groups among 4,000 1 KiB files | 15,233.4 ms | 2,333.3 ms | 588.96 / 64.80 MiB |
 | Find 32 duplicate groups among 96 1 MiB files | 429.4 ms | 78.8 ms | 7.98 / 1.64 MiB |
 
+The table above predates parallel folder scanning. On one local PC, parallel scanning reduced a warm-cache recursive scan of `C:\Windows` (about 174,000 files) from 21.6 seconds to between 4.7 and 8.3 seconds (medians of three runs, varying with other activity). In a separate elevated run on a drive with about 1.1 million files, reading the NTFS file index took 3.8 seconds, compared with 7.2 seconds for a parallel folder scan. On smaller drives the index was no faster.
+
 Traversal consumes enumeration metadata directly without allocating a `FileInfo` per entry, using a 64 KiB enumeration buffer. File-content reads use pooled buffers without an additional per-stream 64 KiB buffer. These are local, warm-cache observations, not cold-disk measurements or performance guarantees. Disk type, antivirus, path depth, cache state, and other activity affect results; concurrent reads can be less beneficial on rotational or network storage.
 
 ### Portable framework-dependent ZIP
@@ -268,7 +272,7 @@ This intentionally does not bundle .NET, trim WPF, or publish a single-file exec
 - `src\FolderSize.App`: WPF view/view model, virtualised grids, bounded custom-drawn treemap, and Shell recycling integration.
 - `tests\FolderSize.Tests`: scan/error tests, duplicate/deletion safeguards, layout invariants, WPF interaction, real recycling, and a 100,000-file performance fixture.
 
-Traversal runs in a background worker; duplicate hashing and verification use bounded concurrency, at most 16 open file leases, and streamed reads. Custom `IFileAccess` implementations remain sequential unless they opt into `SupportsConcurrentReads`. The file tree and duplicate metadata stay in memory, so memory consumption still grows with entry count. There is no MFT indexing, persistent cache, live watching, allocated-size accounting, or automatic clean-up.
+Traversal uses up to eight background workers; duplicate hashing and verification use bounded concurrency, at most 16 open file leases, and streamed reads. Custom `IFileAccess` implementations remain sequential unless they opt into `SupportsConcurrentReads`. The file tree and duplicate metadata stay in memory, so memory consumption still grows with entry count. There is no persistent index or cache, live watching, allocated-size accounting, or automatic clean-up.
 
 ## Copyright
 

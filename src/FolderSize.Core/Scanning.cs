@@ -1,6 +1,3 @@
-using System.Diagnostics;
-using System.IO.Enumeration;
-
 namespace FolderSize.Core;
 
 public sealed class ScanNode(string name, ScanNode? parent, bool isDirectory)
@@ -39,8 +36,14 @@ public static class FileErrors
 
 public sealed class FolderScanner
 {
+    private static readonly TimeSpan FolderReadLimit = TimeSpan.FromMilliseconds(500);
+
+    /// <param name="useFileIndex">
+    /// Allows an elevated process to read the NTFS file index when a recursive scan is not quick to finish.
+    /// Leave this off when checking folder contents before a destructive operation.
+    /// </param>
     public ScanResult Scan(string path, bool recursive, IProgress<WorkProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool useFileIndex = false)
     {
         path = Path.GetFullPath(path);
         var rootInfo = new DirectoryInfo(path);
@@ -48,89 +51,38 @@ public sealed class FolderScanner
         if ((rootInfo.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new IOException("Choose a real folder, not a junction or symbolic link.");
 
-        var root = new ScanNode(path, null, true);
-        var pending = new Stack<(ScanNode Node, bool Aggregate)>();
-        var issues = new List<FileIssue>();
-        long count = 0, bytes = 0;
-        var firstReport = true;
-        var timer = Stopwatch.StartNew();
-        pending.Push((root, false));
-        var options = new EnumerationOptions
+        ScanResult? result = null;
+        if (useFileIndex && recursive && OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess)
         {
-            RecurseSubdirectories = false, IgnoreInaccessible = false,
-            AttributesToSkip = 0, ReturnSpecialDirectories = false, BufferSize = 65536
-        };
-        while (pending.TryPop(out var work))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var node = work.Node;
-            if (work.Aggregate)
+            // The index covers the whole volume, so reading it would slow down scans of small folders.
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(FolderReadLimit);
+            try { result = new FolderWalk(path, true, progress, limit.Token).Run(); }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                foreach (var child in node.Children)
-                {
-                    node.Size = checked(node.Size + child.Size);
-                    node.HasErrors |= child.HasErrors;
-                }
-                continue;
-            }
-            pending.Push((node, true));
-            node.IsScanned = true;
-            try
-            {
-                var entries = new FileSystemEnumerable<ScanNode?>(node.FullPath, (ref FileSystemEntry entry) =>
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    try
-                    {
-                        if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
-                        {
-                            issues.Add(new(entry.ToFullPath(), "Skipped junction or symbolic link."));
-                            node.HasErrors = true;
-                            return null;
-                        }
-                        return new ScanNode(entry.FileName.ToString(), node, entry.IsDirectory)
-                        {
-                            LastWriteUtc = entry.LastWriteTimeUtc.UtcDateTime,
-                            Size = entry.IsDirectory ? 0 : entry.Length,
-                            IsScanned = !entry.IsDirectory
-                        };
-                    }
-                    catch (Exception ex) when (FileErrors.IsExpected(ex))
-                    {
-                        issues.Add(new(entry.ToFullPath(), ex.Message));
-                        node.HasErrors = true;
-                        return null;
-                    }
-                }, options);
-                foreach (var child in entries)
-                {
-                    if (child is null) continue;
-                    if (!child.IsDirectory)
-                    {
-                        count++;
-                        bytes += child.Size;
-                    }
-                    node.Children.Add(child);
-                    if (child.IsDirectory && recursive) pending.Push((child, false));
-                    if (firstReport || timer.ElapsedMilliseconds >= 100)
-                    {
-                        progress?.Report(new(count, bytes, "Scanning"));
-                        firstReport = false;
-                        timer.Restart();
-                    }
-                }
-            }
-            catch (Exception ex) when (FileErrors.IsExpected(ex))
-            {
-                issues.Add(new(node.FullPath, ex.Message));
-                node.HasErrors = true;
+                result = NtfsIndexReader.TryScan(path, progress, cancellationToken);
             }
         }
-        progress?.Report(new(count, root.Size, "Scan complete"));
-        return new(root, count, issues);
+        result ??= new FolderWalk(path, recursive, progress, cancellationToken).Run();
+        progress?.Report(new(result.FileCount, result.Root.Size, "Scan complete"));
+        return result;
+    }
+
+    /// <param name="folders">Scanned folders, with every parent before its descendants.</param>
+    internal static void AddTotals(List<ScanNode> folders, CancellationToken token)
+    {
+        for (var index = folders.Count - 1; index >= 0; index--)
+        {
+            token.ThrowIfCancellationRequested();
+            var folder = folders[index];
+            foreach (var child in folder.Children)
+            {
+                folder.Size = checked(folder.Size + child.Size);
+                folder.HasErrors |= child.HasErrors;
+            }
+        }
     }
 }
-
 public static class SizeText
 {
     public static string Format(long bytes)

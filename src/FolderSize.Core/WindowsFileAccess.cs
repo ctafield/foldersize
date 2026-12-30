@@ -47,7 +47,7 @@ public sealed class WindowsFileAccess : IFileAccess
     private static extern bool GetFileInformationByHandle(SafeFileHandle file, out HandleInfo info);
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct HandleInfo
+    internal struct HandleInfo
     {
         public uint Attributes, CreationLow, CreationHigh, AccessLow, AccessHigh, WriteLow, WriteHigh;
         public uint Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;

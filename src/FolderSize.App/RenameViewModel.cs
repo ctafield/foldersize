@@ -167,9 +167,15 @@ public sealed class RenameViewModel : Observable
                 return;
             }
             await Task.Delay(200, token);
+            var patterns = ParseFilters(fileFilter);
+            if (rebuild && settings.Rule == RenameRule.FindReplace && string.IsNullOrEmpty(settings.Find))
+            {
+                previewError = false;
+                Status = "Enter text to find.";
+                return;
+            }
             var result = await Task.Run(() =>
             {
-                var patterns = ParseFilters(fileFilter);
                 var inputs = existing;
                 if (rebuild)
                 {

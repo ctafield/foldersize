@@ -338,7 +338,7 @@ public sealed class MainViewModel : Observable
             path = FolderPaths.Normalize(path);
             FolderPath = path;
             var progress = Progress(operationId);
-            scan = await Task.Run(() => new FolderScanner().Scan(path, recurse, progress, token), token);
+            scan = await Task.Run(() => new FolderScanner().Scan(path, recurse, progress, token, useFileIndex: true), token);
             scannedRecursively = recurse;
             Issues = scan.Issues;
             if (historyIndex < 0) RecordNavigation(previousPath);
