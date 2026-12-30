@@ -282,6 +282,33 @@ public sealed class RenameInterfaceTests
     });
 
     [Fact]
+    public Task EmptyFindTextShowsPromptAndRecoversFromFailedPreview() => Sta.Run(async () =>
+    {
+        using var folder = new TestFolder();
+        folder.Write(@"files\old.txt", "text");
+        var model = new MainViewModel(new RenameStore(Path.Combine(folder.Root, "state")))
+        { FolderPath = Path.Combine(folder.Root, "files") };
+        await model.ScanAsync();
+        var rename = model.Rename;
+        await rename.PreviewTask;
+        Assert.Equal("Enter text to find.", rename.Status);
+        Assert.False(rename.PreviewBusy);
+        rename.Filter = @"..\*.txt";
+        await rename.PreviewTask;
+        Assert.Contains("without folder paths", rename.Status);
+        rename.Filter = "*.txt";
+        rename.Find = "old";
+        rename.Replace = "new";
+        await rename.PreviewTask;
+        Assert.True(rename.CanApply);
+        rename.Find = "";
+        await rename.PreviewTask;
+        Assert.Equal("Enter text to find.", rename.Status);
+        Assert.Empty(rename.Rows);
+        Assert.False(rename.CanApply);
+    });
+
+    [Fact]
     public Task LivePreviewUsesFiltersScopeAndLatestRuleWithoutChangingFiles() => Sta.Run(async () =>
     {
         using var folder = new TestFolder();
